@@ -43,17 +43,39 @@ class SignEngine:
         is_relaxing_state = relaxed_count >= 3
         is_like = is_like_gesture(primary_hand)
 
+        def is_palm_facing_up(h):
+            # Calculate hand normal vector using Wrist (0), Index MCP (5), Pinky MCP (17)
+            p0 = np.array([h[0]['x'], h[0]['y'], h[0]['z']])
+            p5 = np.array([h[5]['x'], h[5]['y'], h[5]['z']])
+            p17 = np.array([h[17]['x'], h[17]['y'], h[17]['z']])
+            v1 = p5 - p0
+            v2 = p17 - p0
+            normal = np.cross(v1, v2)
+            norm_mag = np.linalg.norm(normal)
+            if norm_mag == 0: return False
+            normal = normal / norm_mag
+            # If palm is facing ceiling, the Y component of the normal should be strongly dominant
+            # compared to the Z component (which would be dominant if facing the screen).
+            return abs(normal[1]) > abs(normal[2])
+
+        is_palm_up = is_palm_facing_up(primary_hand)
+
         current_time = time.time()
 
         if is_like:
             self.state_timestamps = []
         else:
-            if is_squeezing_state and self.last_state == "relaxed":
-                self.last_state = "squeezed"
-                self.state_timestamps.append(current_time)
-            elif is_relaxing_state and self.last_state == "squeezed":
-                self.last_state = "relaxed"
-                self.state_timestamps.append(current_time)
+            # Only record squeeze/relax if the palm is facing up!
+            if is_palm_up:
+                if is_squeezing_state and self.last_state == "relaxed":
+                    self.last_state = "squeezed"
+                    self.state_timestamps.append(current_time)
+                elif is_relaxing_state and self.last_state == "squeezed":
+                    self.last_state = "relaxed"
+                    self.state_timestamps.append(current_time)
+            else:
+                # If palm is facing the screen, don't trigger Pain, reset timestamps to be safe
+                self.state_timestamps = []
                 
         self.state_timestamps = [t for t in self.state_timestamps if current_time - t < 3.0]
 
@@ -89,15 +111,7 @@ class SignEngine:
                 confidence = 0.96
                 metrics["contact_dist"] = round(dist1 if ok1 else dist2, 3)
 
-        elif len(hands) == 1 and detected == "None":
-            # Fallback for one hand pointing horizontal
-            h = hands[0]
-            wrist_h = h[0]
-            dist_index = calculate_distance(h[8], wrist_h)
-            dist_others = [calculate_distance(h[i], wrist_h) for i in [12, 16, 20]]
-            if dist_index > 0.23 and all(d < dist_index * 0.65 for d in dist_others):
-                detected = "مستشفى (Hospital)"
-                confidence = 0.75
+
 
         # Smoothing Result (Fast smoothing buffer size = 5)
         self.history.append(detected)
