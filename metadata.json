@@ -1,0 +1,8 @@
+{
+  "name": "MediSign AI",
+  "description": "Real-time medical sign language recognition using Python-powered landmark analysis and Frosted Glass design.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": []
+}
